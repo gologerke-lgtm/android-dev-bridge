@@ -183,6 +183,7 @@ test('provides WSL2 usbipd guidance when all transports are unavailable', () => 
 
 const {
   collectUnifiedDiagnostics,
+  formatMarkdownReport,
   exportDiagnosticReport
 } = require('../src/report-generator');
 
@@ -310,4 +311,51 @@ test("classifies MediaTek hardware and BROM/Fastboot protocol", () => {
   assert.strictEqual(res.serial, "MTKDEV1");
   assert.strictEqual(res.socVendor, "MediaTek (Dimensity / Helio)");
   assert.ok(res.recommendedProtocol.includes("MediaTek BROM"));
+});
+
+test("includes SoC hardware profile and OEM unlock readiness in unified report", () => {
+  const report = collectUnifiedDiagnostics({
+    deps: {
+      resolveDeviceTransport: () => ({
+        transport: "USB_ADB",
+        ready: true,
+        devices: [{ serial: "SOCOEM1", state: "device" }],
+        nextSteps: []
+      }),
+      profileDeviceHardware: () => ({
+        manufacturer: "Google",
+        model: "Pixel 7",
+        platform: "gs201",
+        hardware: "cheetah",
+        cpuAbi: "arm64-v8a",
+        socVendor: "Google Tensor",
+        recommendedProtocol: "Standard Google Fastboot (fastboot flash)"
+      }),
+      checkOemUnlockReadiness: () => ({
+        supported: true,
+        allowed: true,
+        alreadyUnlocked: false,
+        status: "READY_TO_UNLOCK",
+        guidance: "OEM unlocking is enabled."
+      }),
+      getBootloaderStatus: () => ({ locked: "1" }),
+      inspectMdmStatus: () => ({ isManaged: false, deviceOwner: null, profileOwners: [], activeAdmins: [] }),
+      inspectSlotHealth: () => ({
+        partitionScheme: "A/B (Seamless)",
+        activeSlot: "_a",
+        dynamicPartitions: true,
+        status: "HEALTHY",
+        warnings: []
+      })
+    }
+  });
+
+  assert.strictEqual(report.soc.data.socVendor, "Google Tensor");
+  assert.strictEqual(report.oemReadiness.data.status, "READY_TO_UNLOCK");
+
+  const md = formatMarkdownReport(report);
+  assert.ok(md.includes("## 2. SoC & Hardware Architecture"));
+  assert.ok(md.includes("Google Tensor"));
+  assert.ok(md.includes("## 3. OEM Unlock Readiness"));
+  assert.ok(md.includes("READY_TO_UNLOCK"));
 });
