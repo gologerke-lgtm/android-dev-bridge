@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 const readline = require('readline');
 const { getConnectedDevices, getBootloaderStatus } = require('./src/inspector');
 const { getFastbootDevices, inspectBootloaderVars, stageBootImage } = require('./src/fastboot');

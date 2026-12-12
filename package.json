@@ -4,10 +4,19 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "start": "node index.js",
+    "test": "node --test",
+    "check": "node index.js --check",
+    "report": "node index.js --report",
+    "mdm": "node index.js --mdm",
+    "slots": "node index.js --slots",
+    "help": "node index.js --help"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs"
+  "type": "commonjs",
+  "bin": {
+    "android-dev-bridge": "./index.js"
+  }
 }
