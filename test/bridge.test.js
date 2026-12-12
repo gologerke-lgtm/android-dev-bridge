@@ -133,3 +133,50 @@ test('flags DEGRADED status when fallback slot is unbootable', () => {
   assert.strictEqual(report.status, 'DEGRADED');
   assert.ok(report.warnings[0].includes('Fallback slot _a is unbootable'));
 });
+
+const {
+  resolveDeviceTransport
+} = require('../src/transport-fallback');
+
+test('falls back to FASTBOOT_BOOTLOADER when ADB has no devices', () => {
+  const result = resolveDeviceTransport({
+    isWsl: false,
+    runner: (bin) => {
+      if (bin === 'adb') return 'List of devices attached\n';
+      if (bin === 'fastboot') return 'FB998877\tfastboot\n';
+      return '';
+    }
+  });
+
+  assert.strictEqual(result.transport, 'FASTBOOT_BOOTLOADER');
+  assert.strictEqual(result.ready, true);
+  assert.deepStrictEqual(result.devices, [{ serial: 'FB998877', state: 'fastboot' }]);
+});
+
+test('connects over WIRELESS_ADB_TCP when USB and Fastboot are unavailable', () => {
+  const result = resolveDeviceTransport({
+    wirelessEndpoint: '192.168.1.42:5555',
+    isWsl: false,
+    runner: (bin, args) => {
+      if (bin === 'adb' && args[0] === 'devices') return 'List of devices attached\n';
+      if (bin === 'fastboot') return '';
+      if (bin === 'adb' && args[0] === 'connect') return 'connected to 192.168.1.42:5555';
+      return '';
+    }
+  });
+
+  assert.strictEqual(result.transport, 'WIRELESS_ADB_TCP');
+  assert.strictEqual(result.ready, true);
+  assert.strictEqual(result.devices[0].serial, '192.168.1.42:5555');
+});
+
+test('provides WSL2 usbipd guidance when all transports are unavailable', () => {
+  const result = resolveDeviceTransport({
+    isWsl: true,
+    runner: (bin) => (bin === 'adb' ? 'List of devices attached\n' : '')
+  });
+
+  assert.strictEqual(result.transport, 'NONE');
+  assert.strictEqual(result.ready, false);
+  assert.ok(result.nextSteps.some((step) => step.includes('usbipd attach --wsl')));
+});

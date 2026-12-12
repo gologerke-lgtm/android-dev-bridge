@@ -5,6 +5,7 @@ const { stageBootImage } = require('./src/inspector');
 const { executeBootloaderUnlock } = require('./src/unlocker');
 const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 const { inspectSlotHealth } = require('./src/slot-health');
+const { resolveDeviceTransport } = require('./src/transport-fallback');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -18,7 +19,7 @@ function prompt(question) {
 async function handleAdbScan() {
   const devices = scanAdbDevices();
   if (!devices.length) {
-    console.log('\nNo ADB devices detected.');
+    console.log('\nNo ADB devices detected. Try Option 7 for Fastboot / Wireless ADB fallback.');
     return;
   }
 
@@ -109,6 +110,27 @@ async function handleSlotHealth() {
   }
 }
 
+async function handleTransportFallback() {
+  const endpoint = await prompt('\nOptional Wireless ADB <ip>:<port> (leave blank to auto-detect USB/Fastboot): ');
+  try {
+    const status = resolveDeviceTransport({
+      wirelessEndpoint: endpoint.trim() || undefined
+    });
+    console.log(`\n[Transport Resolver] Active Channel: ${status.transport} (${status.ready ? 'READY' : 'UNAVAILABLE'})`);
+    if (status.devices.length) {
+      console.log('  Detected Targets:', status.devices);
+    }
+    if (status.nextSteps.length) {
+      console.log('  Guidance:');
+      for (const step of status.nextSteps) {
+        console.log(`   - ${step}`);
+      }
+    }
+  } catch (err) {
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
 async function mainMenu() {
   console.log('=== Android Dev Bridge CLI ===');
   while (true) {
@@ -119,7 +141,8 @@ async function mainMenu() {
     console.log('4. Safe Bootloader Unlock (Dry-Run / Live)');
     console.log('5. Inspect Enterprise MDM & Device Policy Status');
     console.log('6. Check A/B Partition & Boot Slot Health');
-    console.log('7. Exit');
+    console.log('7. Auto-Resolve Connection (Fastboot / Wireless ADB / WSL2 Fallback)');
+    console.log('8. Exit');
 
     const choice = await prompt('\n> ');
     const trimmed = choice.trim();
@@ -137,11 +160,13 @@ async function mainMenu() {
     } else if (trimmed === '6') {
       await handleSlotHealth();
     } else if (trimmed === '7') {
+      await handleTransportFallback();
+    } else if (trimmed === '8') {
       console.log('Exiting Android Dev Bridge.');
       rl.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1-7.');
+      console.log('Invalid selection. Choose 1-8.');
     }
   }
 }
