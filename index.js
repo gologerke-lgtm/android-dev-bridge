@@ -5,6 +5,7 @@ const { executeBootloaderUnlock } = require('./src/unlocker');
 const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 const { inspectSlotHealth } = require('./src/slot-health');
 const { resolveDeviceTransport } = require('./src/transport-fallback');
+const { collectUnifiedDiagnostics, exportDiagnosticReport } = require('./src/report-generator');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -130,6 +131,23 @@ async function handleTransportFallback() {
   }
 }
 
+async function handleUnifiedReport() {
+  const serial = await prompt('\nEnter target device serial (or leave blank to auto-detect): ');
+  const endpoint = await prompt('Optional Wireless ADB <ip>:<port> (leave blank to skip): ');
+  try {
+    const report = collectUnifiedDiagnostics({
+      serial: serial.trim() || undefined,
+      wirelessEndpoint: endpoint.trim() || undefined
+    });
+    const files = exportDiagnosticReport(report, './reports');
+    console.log(`\n[Report Exported] Transport: ${report.transport.transport}`);
+    console.log(`  -> JSON Report     : ${files.jsonPath}`);
+    console.log(`  -> Markdown Report : ${files.mdPath}`);
+  } catch (err) {
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
 async function mainMenu() {
   console.log('=== Android Dev Bridge CLI ===');
   while (true) {
@@ -141,7 +159,8 @@ async function mainMenu() {
     console.log('5. Inspect Enterprise MDM & Device Policy Status');
     console.log('6. Check A/B Partition & Boot Slot Health');
     console.log('7. Auto-Resolve Connection (Fastboot / Wireless ADB / WSL2 Fallback)');
-    console.log('8. Exit');
+    console.log('8. Export Unified JSON & Markdown Diagnostic Report');
+    console.log('9. Exit');
 
     const choice = await prompt('\n> ');
     const trimmed = choice.trim();
@@ -161,11 +180,13 @@ async function mainMenu() {
     } else if (trimmed === '7') {
       await handleTransportFallback();
     } else if (trimmed === '8') {
+      await handleUnifiedReport();
+    } else if (trimmed === '9') {
       console.log('Exiting Android Dev Bridge.');
       rl.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1-8.');
+      console.log('Invalid selection. Choose 1-9.');
     }
   }
 }

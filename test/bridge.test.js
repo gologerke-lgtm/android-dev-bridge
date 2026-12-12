@@ -180,3 +180,62 @@ test('provides WSL2 usbipd guidance when all transports are unavailable', () => 
   assert.strictEqual(result.ready, false);
   assert.ok(result.nextSteps.some((step) => step.includes('usbipd attach --wsl')));
 });
+
+const {
+  collectUnifiedDiagnostics,
+  exportDiagnosticReport
+} = require('../src/report-generator');
+
+test('aggregates and exports unified JSON and Markdown diagnostic reports', () => {
+  const report = collectUnifiedDiagnostics({
+    deps: {
+      resolveDeviceTransport: () => ({
+        transport: 'USB_ADB',
+        ready: true,
+        devices: [{ serial: 'RPT12345', state: 'device' }],
+        nextSteps: []
+      }),
+      getBootloaderStatus: () => ({ locked: '0', verifiedBootState: 'orange' }),
+      inspectMdmStatus: () => ({ isManaged: false, deviceOwner: null, profileOwners: [], activeAdmins: [] }),
+      inspectSlotHealth: () => ({
+        partitionScheme: 'A/B (Seamless)',
+        activeSlot: '_a',
+        dynamicPartitions: true,
+        status: 'HEALTHY',
+        warnings: []
+      })
+    }
+  });
+
+  assert.strictEqual(report.targetSerial, 'RPT12345');
+  assert.strictEqual(report.bootloader.ok, true);
+  assert.strictEqual(report.slotHealth.data.status, 'HEALTHY');
+
+  const { jsonPath, mdPath } = exportDiagnosticReport(report, './test_reports');
+  assert.ok(fs.existsSync(jsonPath));
+  assert.ok(fs.existsSync(mdPath));
+
+  const mdContent = fs.readFileSync(mdPath, 'utf8');
+  assert.ok(mdContent.includes('# Android Dev Bridge — Unified Diagnostic Report'));
+  assert.ok(mdContent.includes('`RPT12345`'));
+
+  fs.rmSync('./test_reports', { recursive: true, force: true });
+});
+
+test('exports offline fallback diagnostic report cleanly when no device is attached', () => {
+  const report = collectUnifiedDiagnostics({
+    deps: {
+      resolveDeviceTransport: () => ({
+        transport: 'NONE',
+        ready: false,
+        devices: [],
+        nextSteps: ['Attach USB device']
+      })
+    }
+  });
+
+  assert.strictEqual(report.targetSerial, 'unassigned');
+  assert.strictEqual(report.bootloader.ok, false);
+  assert.strictEqual(report.mdm.ok, false);
+  assert.strictEqual(report.slotHealth.ok, false);
+});
