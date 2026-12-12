@@ -260,3 +260,26 @@ test('rejects unknown CLI flags and missing --stage paths', () => {
   assert.throws(() => parseCliArgs(['--unknown-flag']), /Unknown CLI flag/);
   assert.throws(() => parseCliArgs(['--stage']), /Missing boot image path/);
 });
+
+const { evaluateOemReadiness, checkOemUnlockReadiness } = require("../src/oem-readiness");
+
+test("reports BLOCKED when OEM unlocking toggle is disabled on device", () => {
+  const res = evaluateOemReadiness({
+    oemUnlockSupported: "1",
+    oemUnlockAllowed: "0",
+    verifiedBootState: "green"
+  });
+  assert.strictEqual(res.status, "BLOCKED");
+  assert.strictEqual(res.allowed, false);
+});
+
+test("reports READY_TO_UNLOCK when sys.oem_unlock_allowed is 1", () => {
+  const mockProps = {
+    "ro.oem_unlock_supported": "1",
+    "sys.oem_unlock_allowed": "1",
+    "ro.boot.verifiedbootstate": "green"
+  };
+  const res = checkOemUnlockReadiness("OEMDEV1", (_s, p) => mockProps[p] || "");
+  assert.strictEqual(res.serial, "OEMDEV1");
+  assert.strictEqual(res.status, "READY_TO_UNLOCK");
+});
