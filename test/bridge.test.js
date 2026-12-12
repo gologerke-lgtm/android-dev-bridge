@@ -37,3 +37,29 @@ test('blocks invalid images during staging and stages valid ones', () => {
   fs.rmSync('./test_workspace', { recursive: true, force: true });
   fs.unlinkSync(validPath);
 });
+
+const {
+  REQUIRED_CONFIRM_TOKEN,
+  executeBootloaderUnlock
+} = require('../src/unlocker');
+
+test('blocks bootloader unlock without exact confirmation token', () => {
+  assert.throws(() => {
+    executeBootloaderUnlock({
+      serial: 'ABC12345',
+      confirmToken: 'UNLOCK',
+      dryRun: true
+    });
+  }, /token|confirm|WIPE_AND_UNLOCK/i);
+});
+
+test('builds dry-run fastboot unlock command with valid token', () => {
+  const result = executeBootloaderUnlock({
+    serial: 'ABC12345',
+    confirmToken: REQUIRED_CONFIRM_TOKEN,
+    dryRun: true
+  });
+
+  assert.strictEqual(result.status, 'DRY_RUN_READY');
+  assert.strictEqual(result.command, 'fastboot -s ABC12345 flashing unlock');
+});

@@ -1,7 +1,8 @@
 const readline = require('readline');
-const { verifyEnvironment } = require('./src/env');
-const { getConnectedDevices, getBootloaderStatus } = require('./src/inspector');
-const { getFastbootDevices, inspectBootloaderVars, stageBootImage } = require('./src/fastboot');
+const { scanAdbDevices, getBootloaderProps } = require('./src/env');
+const { scanFastbootDevices, getFastbootVars } = require('./src/fastboot');
+const { stageBootImage } = require('./src/inspector');
+const { executeBootloaderUnlock } = require('./src/unlocker');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -12,83 +13,96 @@ function prompt(question) {
   return new Promise((resolve) => rl.question(question, resolve));
 }
 
-function printBanner() {
-  console.clear();
-  console.log('=== Android Dev Bridge & Bootloader CLI ===');
-  const env = verifyEnvironment();
-  console.log(`[Host] WSL: ${env.isWSL} | ADB: ${env.tools.adb.installed ? 'OK' : 'MISSING'} | Fastboot: ${env.tools.fastboot.installed ? 'OK' : 'MISSING'}\n`);
-}
-
 async function handleAdbScan() {
-  const devices = getConnectedDevices();
-  if (devices.length === 0) {
-    console.log('\n[ADB] No active devices detected. Check USB debugging or usbipd passthrough.');
+  const devices = scanAdbDevices();
+  if (!devices.length) {
+    console.log('\nNo ADB devices detected.');
     return;
   }
 
-  devices.forEach((dev) => {
-    console.log(`\n[ADB Device] ${dev.serial} (${dev.state})`);
-    const status = getBootloaderStatus(dev.serial);
-    console.log(`  -> Bootloader Locked: ${status.isLocked ? 'YES' : 'NO'}`);
-    console.log(`  -> OEM Unlock Allowed: ${status.oemUnlockAllowed ? 'YES' : 'NO'}`);
-    console.log(`  -> Active Slot: ${status.activeSlot}`);
-    console.log(`  -> Verified Boot: ${status.verifiedBootState}`);
-  });
+  for (const dev of devices) {
+    console.log(`\n[ADB] ${dev.serial} (${dev.state})`);
+    if (dev.state === 'device') {
+      const props = getBootloaderProps(dev.serial);
+      console.log('  Bootloader Props:', props);
+    }
+  }
 }
 
 async function handleFastbootScan() {
-  const devices = getFastbootDevices();
-  if (devices.length === 0) {
-    console.log('\n[Fastboot] No devices in bootloader mode.');
+  const devices = scanFastbootDevices();
+  if (!devices.length) {
+    console.log('\nNo Fastboot devices detected.');
     return;
   }
 
-  devices.forEach((dev) => {
-    console.log(`\n[Fastboot Device] ${dev.serial} (${dev.mode})`);
-    const vars = inspectBootloaderVars(dev.serial);
-    if (vars) {
-      console.log(`  -> Product: ${vars.product}`);
-      console.log(`  -> Unlocked: ${vars.unlocked ? 'YES' : 'NO'}`);
-      console.log(`  -> Current Slot: ${vars.currentSlot}`);
-      console.log(`  -> Secure Boot: ${vars.secure ? 'YES' : 'NO'} (${vars.rawCount} vars read)`);
-    }
-  });
+  for (const dev of devices) {
+    console.log(`\n[Fastboot] ${dev.serial} (${dev.state})`);
+    const vars = getFastbootVars(dev.serial);
+    console.log('  Fastboot Vars:', vars);
+  }
 }
 
-async function handleBootStage() {
+async function handleStageBootImage() {
   const imgPath = await prompt('\nEnter path to stock boot.img (e.g., ./boot.img): ');
   try {
-    const result = stageBootImage(imgPath.trim());
-    console.log(`[Success] Staged boot image at ${result.stagedPath} (${result.sizeBytes} bytes)`);
+    const staged = stageBootImage(imgPath.trim(), './workspace');
+    console.log(`[Success] Staged boot image at ${staged.stagedPath} (${staged.size} bytes)`);
+    console.log(`  -> Magic: ${staged.header.magic} | Header v${staged.header.headerVersion} | Page Size: ${staged.header.pageSize}`);
   } catch (err) {
-    console.log(`[Error] ${err.message}`);
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
+async function handleSafeUnlock() {
+  console.log('\n[WARNING] Unlocking a bootloader performs a full factory data wipe.');
+  const serial = await prompt('Enter target device serial (or leave blank for single connected device): ');
+  const modeInput = await prompt('Run in Dry-Run mode? (Y/n): ');
+  const dryRun = modeInput.trim().toLowerCase() !== 'n';
+  const token = await prompt('Type WIPE_AND_UNLOCK to authorize command: ');
+
+  try {
+    const result = executeBootloaderUnlock({
+      serial: serial.trim() || undefined,
+      confirmToken: token.trim(),
+      dryRun
+    });
+
+    console.log(`\n[Result] Status: ${result.status}`);
+    console.log(`  -> Command: ${result.command}`);
+    if (result.warning) console.log(`  -> Note: ${result.warning}`);
+  } catch (err) {
+    console.log(`\n[Blocked] ${err.message}`);
   }
 }
 
 async function mainMenu() {
-  printBanner();
-
+  console.log('=== Android Dev Bridge CLI ===');
   while (true) {
     console.log('\nSelect an action:');
-    console.log('  1. Scan ADB Devices & Bootloader Props');
-    console.log('  2. Scan Fastboot Devices & Read Vars');
-    console.log('  3. Stage Stock Boot Image for Patching');
-    console.log('  4. Exit');
+    console.log('1. Scan ADB Devices & Bootloader Props');
+    console.log('2. Scan Fastboot Devices & Read Vars');
+    console.log('3. Stage Stock Boot Image for Patching');
+    console.log('4. Safe Bootloader Unlock (Dry-Run / Live)');
+    console.log('5. Exit');
 
     const choice = await prompt('\n> ');
+    const trimmed = choice.trim();
 
-    if (choice.trim() === '1') {
+    if (trimmed === '1') {
       await handleAdbScan();
-    } else if (choice.trim() === '2') {
+    } else if (trimmed === '2') {
       await handleFastbootScan();
-    } else if (choice.trim() === '3') {
-      await handleBootStage();
-    } else if (choice.trim() === '4') {
+    } else if (trimmed === '3') {
+      await handleStageBootImage();
+    } else if (trimmed === '4') {
+      await handleSafeUnlock();
+    } else if (trimmed === '5') {
       console.log('Exiting Android Dev Bridge.');
       rl.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1–4.');
+      console.log('Invalid selection. Choose 1-5.');
     }
   }
 }
