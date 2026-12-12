@@ -1,7 +1,6 @@
 const readline = require('readline');
-const { scanAdbDevices, getBootloaderProps } = require('./src/env');
-const { scanFastbootDevices, getFastbootVars } = require('./src/fastboot');
-const { stageBootImage } = require('./src/inspector');
+const { getConnectedDevices, getBootloaderStatus } = require('./src/inspector');
+const { getFastbootDevices, inspectBootloaderVars, stageBootImage } = require('./src/fastboot');
 const { executeBootloaderUnlock } = require('./src/unlocker');
 const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 const { inspectSlotHealth } = require('./src/slot-health');
@@ -17,7 +16,7 @@ function prompt(question) {
 }
 
 async function handleAdbScan() {
-  const devices = scanAdbDevices();
+  const devices = getConnectedDevices();
   if (!devices.length) {
     console.log('\nNo ADB devices detected. Try Option 7 for Fastboot / Wireless ADB fallback.');
     return;
@@ -26,14 +25,14 @@ async function handleAdbScan() {
   for (const dev of devices) {
     console.log(`\n[ADB] ${dev.serial} (${dev.state})`);
     if (dev.state === 'device') {
-      const props = getBootloaderProps(dev.serial);
+      const props = getBootloaderStatus(dev.serial);
       console.log('  Bootloader Props:', props);
     }
   }
 }
 
 async function handleFastbootScan() {
-  const devices = scanFastbootDevices();
+  const devices = getFastbootDevices();
   if (!devices.length) {
     console.log('\nNo Fastboot devices detected.');
     return;
@@ -41,7 +40,7 @@ async function handleFastbootScan() {
 
   for (const dev of devices) {
     console.log(`\n[Fastboot] ${dev.serial} (${dev.state})`);
-    const vars = getFastbootVars(dev.serial);
+    const vars = inspectBootloaderVars(dev.serial);
     console.log('  Fastboot Vars:', vars);
   }
 }
