@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { parseVbmetaHeader } = require('./src/avb-parser');
 const readline = require('readline');
 const { getConnectedDevices, getBootloaderStatus } = require('./src/inspector');
 const { getFastbootDevices, inspectBootloaderVars, stageBootImage } = require('./src/fastboot');
@@ -187,6 +188,14 @@ async function handleUnifiedReport(ask) {
 }
 
 function runNonInteractive(opts) {
+  if (opts.mode === 'vbmeta') {
+  const res = parseVbmetaHeader(opts.image);
+  if (!res.valid) throw new Error(res.reason);
+  if (opts.json) return console.log(JSON.stringify(res, null, 2));
+  console.log(`[AVB] ${res.magic} | libavb v${res.requiredLibavbVersion} | Rollback Index: ${res.rollbackIndex} | Disabled: ${res.verificationDisabled}`);
+  return;
+}
+
   if (opts.mode === 'help') {
     console.log(getCliHelpText());
     return;

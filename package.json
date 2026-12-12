@@ -1,24 +1,12 @@
 {
   "name": "android-dev-bridge",
-  "version": "1.1.0",
-  "description": "",
+  "version": "1.0.0",
+  "description": "Zero-dependency Android boot image, fastboot staging, and AVB metadata toolkit",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
-    "test": "node --test",
-    "check": "node index.js --check",
-    "report": "node index.js --report",
-    "mdm": "node index.js --mdm",
-    "slots": "node index.js --slots",
-    "help": "node index.js --help",
-    "build": "npx --yes @yao-pkg/pkg index.js --targets node22-linux-x64 --output dist/android-dev-bridge",
-    "fleet": "node index.js --fleet"
+    "test": "node --test test/*.test.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bin": {
-    "android-dev-bridge": "./index.js"
-  }
+  "keywords": ["android", "fastboot", "boot-image", "avb", "zero-dependency"],
+  "author": "gologerke-lgtm",
+  "license": "MIT"
 }

@@ -30,6 +30,9 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     } else if (arg === '--stage') {
       options.mode = 'stage';
       options.image = argv[++i];
+    } else if (arg === '--vbmeta') {
+      options.mode = 'vbmeta';
+      options.image = argv[++i];
     } else if (arg === '--serial' || arg === '-s') {
       options.serial = argv[++i];
     } else if (arg === '--wireless' || arg === '-w') {
@@ -46,19 +49,23 @@ function parseCliArgs(argv = process.argv.slice(2)) {
   if (options.mode === 'stage' && !options.image) {
     throw new Error('Missing boot image path for --stage (e.g., --stage ./valid_boot.img)');
   }
+  if (options.mode === 'vbmeta' && !options.image) {
+    throw new Error('Missing vbmeta image path for --vbmeta (e.g., --vbmeta ./vbmeta.img)');
+  }
 
   return options;
 }
 
 function getCliHelpText() {
   return [
-    'Android Dev Bridge CLI — Usage:',
+    'Android Dev Bridge CLI - Usage:',
     '  node index.js                      Launch interactive 9-option menu',
     '  node index.js --check              Auto-resolve USB ADB / Fastboot / Wireless transport',
     '  node index.js --report             Generate & export unified JSON + Markdown report',
     '  node index.js --mdm                Inspect read-only Enterprise MDM policy status',
     '  node index.js --slots              Check A/B boot slot & dynamic partition health',
     '  node index.js --stage <boot.img>   Validate header and stage boot image to ./workspace',
+    '  node index.js --vbmeta <vbmeta>    Inspect AVB0 header, rollback index & flags',
     '',
     'Options:',
     '  -s, --serial <serial>              Target specific ADB/Fastboot serial',
