@@ -63,3 +63,34 @@ test('builds dry-run fastboot unlock command with valid token', () => {
   assert.strictEqual(result.status, 'DRY_RUN_READY');
   assert.strictEqual(result.command, 'fastboot -s ABC12345 flashing unlock');
 });
+
+const {
+  parseDevicePolicyDump,
+  inspectMdmStatus
+} = require('../src/mdm-diagnostics');
+
+test('parses Device Owner and Profile Owner from dumpsys device_policy', () => {
+  const sampleDump = `
+Current Device Policy Manager state:
+  Device Owner:
+    admin=com.example.mdm/.DeviceAdminReceiver
+  Profile Owner (User 10):
+    admin=com.work.profile/.WorkAdminReceiver
+`;
+  const parsed = parseDevicePolicyDump(sampleDump);
+
+  assert.strictEqual(parsed.isManaged, true);
+  assert.strictEqual(parsed.deviceOwner, 'com.example.mdm/.DeviceAdminReceiver');
+  assert.deepStrictEqual(parsed.profileOwners, [
+    { userId: 10, admin: 'com.work.profile/.WorkAdminReceiver' }
+  ]);
+});
+
+test('reports unmanaged status when no Device or Profile Owner exists', () => {
+  const report = inspectMdmStatus('TEST123', () => 'Current Device Policy Manager state:\n');
+
+  assert.strictEqual(report.serial, 'TEST123');
+  assert.strictEqual(report.isManaged, false);
+  assert.strictEqual(report.deviceOwner, null);
+  assert.deepStrictEqual(report.profileOwners, []);
+});

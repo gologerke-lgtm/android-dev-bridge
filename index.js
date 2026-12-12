@@ -3,6 +3,7 @@ const { scanAdbDevices, getBootloaderProps } = require('./src/env');
 const { scanFastbootDevices, getFastbootVars } = require('./src/fastboot');
 const { stageBootImage } = require('./src/inspector');
 const { executeBootloaderUnlock } = require('./src/unlocker');
+const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -76,6 +77,20 @@ async function handleSafeUnlock() {
   }
 }
 
+async function handleMdmDiagnostics() {
+  const serial = await prompt('\nEnter target ADB device serial (or leave blank for default): ');
+  try {
+    const report = inspectMdmStatus(serial.trim() || undefined);
+    console.log(`\n[MDM Diagnostics] Device: ${report.serial}`);
+    console.log(`  Managed Status : ${report.isManaged ? 'ENROLLED' : 'UNMANAGED'}`);
+    console.log(`  Device Owner   : ${report.deviceOwner || 'None'}`);
+    console.log(`  Profile Owners : ${report.profileOwners.length ? JSON.stringify(report.profileOwners) : 'None'}`);
+    console.log(`  Active Admins  : ${report.activeAdmins.length ? report.activeAdmins.join(', ') : 'None'}`);
+  } catch (err) {
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
 async function mainMenu() {
   console.log('=== Android Dev Bridge CLI ===');
   while (true) {
@@ -84,7 +99,8 @@ async function mainMenu() {
     console.log('2. Scan Fastboot Devices & Read Vars');
     console.log('3. Stage Stock Boot Image for Patching');
     console.log('4. Safe Bootloader Unlock (Dry-Run / Live)');
-    console.log('5. Exit');
+    console.log('5. Inspect Enterprise MDM & Device Policy Status');
+    console.log('6. Exit');
 
     const choice = await prompt('\n> ');
     const trimmed = choice.trim();
@@ -98,11 +114,13 @@ async function mainMenu() {
     } else if (trimmed === '4') {
       await handleSafeUnlock();
     } else if (trimmed === '5') {
+      await handleMdmDiagnostics();
+    } else if (trimmed === '6') {
       console.log('Exiting Android Dev Bridge.');
       rl.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1-5.');
+      console.log('Invalid selection. Choose 1-6.');
     }
   }
 }
