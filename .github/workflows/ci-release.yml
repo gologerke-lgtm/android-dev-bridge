@@ -1,0 +1,44 @@
+name: CI & Cross-Platform Release
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  release:
+    needs: test
+    if: startsWith(github.ref, "refs/tags/v")
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p dist release
+      - run: npx --yes @yao-pkg/pkg index.js --targets node22-linux-x64 --output dist/android-dev-bridge
+      - run: npx --yes @yao-pkg/pkg index.js --targets node22-win-x64 --output dist/android-dev-bridge.exe
+      - name: Package Release Archives
+        run: |
+          python3 -c "import zipfile, hashlib, os;\
+          pairs=[('dist/android-dev-bridge.exe','android-dev-bridge.exe','release/android-dev-bridge-${GITHUB_REF_NAME}-win-x64.zip'),('dist/android-dev-bridge','android-dev-bridge','release/android-dev-bridge-${GITHUB_REF_NAME}-linux-x64.zip')];\
+          sums=[];\
+          [ (zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED).write(s,a), sums.append(hashlib.sha256(open(z,'rb').read()).hexdigest()+'  '+os.path.basename(z))) for s,a,z in pairs ];\
+          open('release/SHA256SUMS.txt','w').write('\n'.join(sums)+'\n')"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
