@@ -5,6 +5,7 @@ const { getFastbootDevices, inspectBootloaderVars, stageBootImage } = require('.
 const { executeBootloaderUnlock } = require('./src/unlocker');
 const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 const { inspectSlotHealth } = require('./src/slot-health');
+const { checkOemUnlockReadiness } = require('./src/oem-readiness');
 const { resolveDeviceTransport } = require('./src/transport-fallback');
 const { collectUnifiedDiagnostics, exportDiagnosticReport } = require('./src/report-generator');
 const { parseCliArgs, getCliHelpText } = require('./src/cli-args');
@@ -62,8 +63,15 @@ async function handleStageBootImage(ask) {
 }
 
 async function handleSafeUnlock(ask) {
-  console.log('\n[WARNING] Unlocking a bootloader performs a full factory data wipe.');
-  const serial = await ask('Enter target device serial (or leave blank for single connected device): ');
+console.log('\n[WARNING] Unlocking a bootloader performs a full factory data wipe.');
+const serial = await ask('Enter target device serial (or leave blank for single connected device): ');
+const trimmedSerial = serial.trim() || undefined;
+try {
+  const oem = checkOemUnlockReadiness(trimmedSerial);
+  console.log(`[Pre-Flight OEM Check] Status: ${oem.status} — ${oem.guidance}`);
+} catch {
+  console.log('[Pre-Flight OEM Check] Skipped (device not in ADB OS mode; proceeding to Fastboot check).');
+}
   const modeInput = await ask('Run in Dry-Run mode? (Y/n): ');
   const dryRun = modeInput.trim().toLowerCase() !== 'n';
   const token = await ask('Type WIPE_AND_UNLOCK to authorize command: ');
@@ -182,11 +190,18 @@ function runNonInteractive(opts) {
   }
 
   if (opts.mode === 'slots') {
-    const report = inspectSlotHealth(opts.serial);
-    if (opts.json) return console.log(JSON.stringify(report, null, 2));
-    console.log(`[Slots] ${report.serial}: ${report.partitionScheme} | Active ${report.activeSlot} | ${report.status}`);
-    return;
-  }
+  const report = inspectSlotHealth(opts.serial);
+  if (opts.json) return console.log(JSON.stringify(report, null, 2));
+  console.log(`[Slots] ${report.serial}: ${report.partitionScheme} | Active ${report.activeSlot} | ${report.status}`);
+  return;
+}
+
+if (opts.mode === 'oem') {
+  const report = checkOemUnlockReadiness(opts.serial);
+  if (opts.json) return console.log(JSON.stringify(report, null, 2));
+  console.log(`[OEM Readiness] ${report.serial}: ${report.status} — ${report.guidance}`);
+  return;
+}
 
   if (opts.mode === 'stage') {
     const staged = stageBootImage(opts.image, './workspace');

@@ -21,6 +21,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
       options.mode = 'mdm';
     } else if (arg === '--slots') {
       options.mode = 'slots';
+    } else if (arg === '--oem') {
+      options.mode = 'oem';
     } else if (arg === '--stage') {
       options.mode = 'stage';
       options.image = argv[++i];
