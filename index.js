@@ -156,6 +156,19 @@ async function handleSocProfile(ask) {
   }
 }
 
+async function handleFleetAudit() {
+  try {
+    const audit = runFleetAudit();
+    const files = exportFleetAudit(audit, "./reports");
+    console.log(`\n[Fleet Audit] Total: ${audit.totalDevices} | Online: ${audit.onlineDevices}`);
+    if (audit.devices.length) console.table(audit.devices);
+    console.log(`  -> JSON Fleet Report : ${files.jsonPath}`);
+    console.log(`  -> CSV Fleet Report  : ${files.csvPath}`);
+  } catch (err) {
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
 async function handleUnifiedReport(ask) {
   const serial = await ask('\nEnter target device serial (or leave blank to auto-detect): ');
   const endpoint = await ask('Optional Wireless ADB <ip>:<port> (leave blank to skip): ');
@@ -237,7 +250,8 @@ async function mainMenu() {
     console.log('7. Auto-Resolve Connection (Fastboot / Wireless ADB / WSL2 Fallback)');
     console.log('8. Export Unified JSON & Markdown Diagnostic Report');
     console.log('9. Profile SoC & Hardware Architecture');
-    console.log('10. Exit');
+    console.log('10. Run Multi-Device Fleet Audit (CSV + JSON Export)');
+    console.log('11. Exit');
 
     const choice = await prompt.ask('\n> ');
     const trimmed = choice.trim();
@@ -261,11 +275,13 @@ async function mainMenu() {
     } else if (trimmed === '9') {
       await handleSocProfile(prompt.ask);
     } else if (trimmed === '10') {
+      await handleFleetAudit();
+    } else if (trimmed === '11') {
       console.log('Exiting Android Dev Bridge.');
       prompt.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1-10.');
+      console.log('Invalid selection. Choose 1-11.');
     }
   }
 }

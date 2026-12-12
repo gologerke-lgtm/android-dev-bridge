@@ -359,3 +359,34 @@ test("includes SoC hardware profile and OEM unlock readiness in unified report",
   assert.ok(md.includes("## 3. OEM Unlock Readiness"));
   assert.ok(md.includes("READY_TO_UNLOCK"));
 });
+
+const { runFleetAudit, formatFleetCsv, exportFleetAudit } = require("../src/fleet-scanner");
+
+test("audits multiple ADB devices and exports CSV + JSON fleet reports", () => {
+  const audit = runFleetAudit({
+    deps: {
+      getConnectedDevices: () => [
+        { serial: "DEV001", state: "device" },
+        { serial: "DEV002", state: "unauthorized" }
+      ],
+      profileDeviceHardware: () => ({ manufacturer: "Samsung", model: "SM-A546E", socVendor: "Samsung Exynos" }),
+      checkOemUnlockReadiness: () => ({ status: "READY_TO_UNLOCK" }),
+      inspectMdmStatus: () => ({ isManaged: false }),
+      inspectSlotHealth: () => ({ status: "HEALTHY" })
+    }
+  });
+
+  assert.strictEqual(audit.totalDevices, 2);
+  assert.strictEqual(audit.onlineDevices, 1);
+  assert.strictEqual(audit.devices[0].socVendor, "Samsung Exynos");
+  assert.strictEqual(audit.devices[1].oemStatus, "UNAVAILABLE");
+
+  const csv = formatFleetCsv(audit);
+  assert.ok(csv.includes("serial,state,manufacturer,model,socVendor,oemStatus,mdmEnrolled,slotHealth"));
+  assert.ok(csv.includes("\"DEV001\",\"device\",\"Samsung\""));
+
+  const files = exportFleetAudit(audit, "./test_fleet");
+  assert.ok(fs.existsSync(files.jsonPath));
+  assert.ok(fs.existsSync(files.csvPath));
+  fs.rmSync("./test_fleet", { recursive: true, force: true });
+});

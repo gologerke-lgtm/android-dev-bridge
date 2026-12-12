@@ -1,6 +1,6 @@
 {
   "name": "android-dev-bridge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -11,7 +11,8 @@
     "mdm": "node index.js --mdm",
     "slots": "node index.js --slots",
     "help": "node index.js --help",
-    "build": "npx --yes @yao-pkg/pkg index.js --targets node22-linux-x64 --output dist/android-dev-bridge"
+    "build": "npx --yes @yao-pkg/pkg index.js --targets node22-linux-x64 --output dist/android-dev-bridge",
+    "fleet": "node index.js --fleet"
   },
   "keywords": [],
   "author": "",

@@ -25,6 +25,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
       options.mode = 'oem';
     } else if (arg === '--soc') {
       options.mode = 'soc';
+    } else if (arg === '--fleet') {
+      options.mode = 'fleet';
     } else if (arg === '--stage') {
       options.mode = 'stage';
       options.image = argv[++i];
