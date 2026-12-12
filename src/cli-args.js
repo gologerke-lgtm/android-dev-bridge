@@ -23,6 +23,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
       options.mode = 'slots';
     } else if (arg === '--oem') {
       options.mode = 'oem';
+    } else if (arg === '--soc') {
+      options.mode = 'soc';
     } else if (arg === '--stage') {
       options.mode = 'stage';
       options.image = argv[++i];

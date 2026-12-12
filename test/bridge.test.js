@@ -283,3 +283,31 @@ test("reports READY_TO_UNLOCK when sys.oem_unlock_allowed is 1", () => {
   assert.strictEqual(res.serial, "OEMDEV1");
   assert.strictEqual(res.status, "READY_TO_UNLOCK");
 });
+
+const { classifyHardware, profileDeviceHardware } = require("../src/soc-profiler");
+
+test("classifies Qualcomm Snapdragon hardware and EDL/Fastboot protocol", () => {
+  const res = classifyHardware({
+    manufacturer: "Xiaomi",
+    model: "2201123G",
+    platform: "taro",
+    hardware: "qcom",
+    abi: "arm64-v8a"
+  });
+  assert.strictEqual(res.socVendor, "Qualcomm Snapdragon");
+  assert.ok(res.recommendedProtocol.includes("Qualcomm Firehose"));
+});
+
+test("classifies MediaTek hardware and BROM/Fastboot protocol", () => {
+  const mockProps = {
+    "ro.product.manufacturer": "TECNO",
+    "ro.product.model": "TECNO KJ6",
+    "ro.board.platform": "mt6789",
+    "ro.hardware": "mt6789",
+    "ro.product.cpu.abi": "arm64-v8a"
+  };
+  const res = profileDeviceHardware("MTKDEV1", (_s, p) => mockProps[p] || "");
+  assert.strictEqual(res.serial, "MTKDEV1");
+  assert.strictEqual(res.socVendor, "MediaTek (Dimensity / Helio)");
+  assert.ok(res.recommendedProtocol.includes("MediaTek BROM"));
+});

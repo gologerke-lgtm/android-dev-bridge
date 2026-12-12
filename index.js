@@ -143,6 +143,19 @@ async function handleTransportFallback(ask) {
   }
 }
 
+async function handleSocProfile(ask) {
+  const serial = await ask("\nEnter target ADB device serial (or leave blank for default): ");
+  try {
+    const hw = profileDeviceHardware(serial.trim() || undefined);
+    console.log(`\n[SoC Profiler] Device: ${hw.serial} (${hw.manufacturer} ${hw.model})`);
+    console.log(`  SoC Family         : ${hw.socVendor}`);
+    console.log(`  Board / Hardware   : ${hw.platform} / ${hw.hardware} (${hw.cpuAbi})`);
+    console.log(`  Flashing Protocol  : ${hw.recommendedProtocol}`);
+  } catch (err) {
+    console.log(`\n[Error] ${err.message}`);
+  }
+}
+
 async function handleUnifiedReport(ask) {
   const serial = await ask('\nEnter target device serial (or leave blank to auto-detect): ');
   const endpoint = await ask('Optional Wireless ADB <ip>:<port> (leave blank to skip): ');
@@ -223,7 +236,8 @@ async function mainMenu() {
     console.log('6. Check A/B Partition & Boot Slot Health');
     console.log('7. Auto-Resolve Connection (Fastboot / Wireless ADB / WSL2 Fallback)');
     console.log('8. Export Unified JSON & Markdown Diagnostic Report');
-    console.log('9. Exit');
+    console.log('9. Profile SoC & Hardware Architecture');
+    console.log('10. Exit');
 
     const choice = await prompt.ask('\n> ');
     const trimmed = choice.trim();
@@ -245,11 +259,13 @@ async function mainMenu() {
     } else if (trimmed === '8') {
       await handleUnifiedReport(prompt.ask);
     } else if (trimmed === '9') {
+      await handleSocProfile(prompt.ask);
+    } else if (trimmed === '10') {
       console.log('Exiting Android Dev Bridge.');
       prompt.close();
       break;
     } else {
-      console.log('Invalid selection. Choose 1-9.');
+      console.log('Invalid selection. Choose 1-10.');
     }
   }
 }
