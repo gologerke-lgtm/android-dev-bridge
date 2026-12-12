@@ -3,3 +3,4 @@ workspace/
 *.img
 reports/
 dist/
+release/
