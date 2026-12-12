@@ -94,3 +94,42 @@ test('reports unmanaged status when no Device or Profile Owner exists', () => {
   assert.strictEqual(report.deviceOwner, null);
   assert.deepStrictEqual(report.profileOwners, []);
 });
+
+const {
+  evaluateSlotHealth,
+  inspectSlotHealth
+} = require('../src/slot-health');
+
+test('reports HEALTHY status for A/B device with verified active and fallback slots', () => {
+  const report = evaluateSlotHealth({
+    currentSlot: '_a',
+    slotAUnbootable: '0',
+    slotBUnbootable: '0',
+    slotASuccessful: '1',
+    slotBSuccessful: '1',
+    dynamicPartitions: 'true'
+  });
+
+  assert.strictEqual(report.partitionScheme, 'A/B (Seamless)');
+  assert.strictEqual(report.activeSlot, '_a');
+  assert.strictEqual(report.dynamicPartitions, true);
+  assert.strictEqual(report.status, 'HEALTHY');
+  assert.deepStrictEqual(report.warnings, []);
+});
+
+test('flags DEGRADED status when fallback slot is unbootable', () => {
+  const mockProps = {
+    'ro.boot.slot_suffix': '_b',
+    'ro.boot.slot_a.unbootable': '1',
+    'ro.boot.slot_b.unbootable': '0',
+    'ro.boot.slot_a.successful': '0',
+    'ro.boot.slot_b.successful': '1',
+    'ro.boot.dynamic_partitions': 'true'
+  };
+
+  const report = inspectSlotHealth('SLOTDEV1', (_serial, prop) => mockProps[prop] || '');
+
+  assert.strictEqual(report.serial, 'SLOTDEV1');
+  assert.strictEqual(report.status, 'DEGRADED');
+  assert.ok(report.warnings[0].includes('Fallback slot _a is unbootable'));
+});
