@@ -6,14 +6,17 @@ const { inspectMdmStatus } = require('./src/mdm-diagnostics');
 const { inspectSlotHealth } = require('./src/slot-health');
 const { resolveDeviceTransport } = require('./src/transport-fallback');
 const { collectUnifiedDiagnostics, exportDiagnosticReport } = require('./src/report-generator');
+const { parseCliArgs, getCliHelpText } = require('./src/cli-args');
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout
-});
-
-function prompt(question) {
-  return new Promise((resolve) => rl.question(question, resolve));
+function createPrompt() {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  return {
+    ask: (question) => new Promise((resolve) => rl.question(question, resolve)),
+    close: () => rl.close()
+  };
 }
 
 async function handleAdbScan() {
@@ -46,8 +49,8 @@ async function handleFastbootScan() {
   }
 }
 
-async function handleStageBootImage() {
-  const imgPath = await prompt('\nEnter path to stock boot.img (e.g., ./boot.img): ');
+async function handleStageBootImage(ask) {
+  const imgPath = await ask('\nEnter path to stock boot.img (e.g., ./boot.img): ');
   try {
     const staged = stageBootImage(imgPath.trim(), './workspace');
     console.log(`[Success] Staged boot image at ${staged.stagedPath} (${staged.size} bytes)`);
@@ -57,12 +60,12 @@ async function handleStageBootImage() {
   }
 }
 
-async function handleSafeUnlock() {
+async function handleSafeUnlock(ask) {
   console.log('\n[WARNING] Unlocking a bootloader performs a full factory data wipe.');
-  const serial = await prompt('Enter target device serial (or leave blank for single connected device): ');
-  const modeInput = await prompt('Run in Dry-Run mode? (Y/n): ');
+  const serial = await ask('Enter target device serial (or leave blank for single connected device): ');
+  const modeInput = await ask('Run in Dry-Run mode? (Y/n): ');
   const dryRun = modeInput.trim().toLowerCase() !== 'n';
-  const token = await prompt('Type WIPE_AND_UNLOCK to authorize command: ');
+  const token = await ask('Type WIPE_AND_UNLOCK to authorize command: ');
 
   try {
     const result = executeBootloaderUnlock({
@@ -79,8 +82,8 @@ async function handleSafeUnlock() {
   }
 }
 
-async function handleMdmDiagnostics() {
-  const serial = await prompt('\nEnter target ADB device serial (or leave blank for default): ');
+async function handleMdmDiagnostics(ask) {
+  const serial = await ask('\nEnter target ADB device serial (or leave blank for default): ');
   try {
     const report = inspectMdmStatus(serial.trim() || undefined);
     console.log(`\n[MDM Diagnostics] Device: ${report.serial}`);
@@ -93,8 +96,8 @@ async function handleMdmDiagnostics() {
   }
 }
 
-async function handleSlotHealth() {
-  const serial = await prompt('\nEnter target ADB device serial (or leave blank for default): ');
+async function handleSlotHealth(ask) {
+  const serial = await ask('\nEnter target ADB device serial (or leave blank for default): ');
   try {
     const report = inspectSlotHealth(serial.trim() || undefined);
     console.log(`\n[Slot Health] Device: ${report.serial}`);
@@ -110,8 +113,8 @@ async function handleSlotHealth() {
   }
 }
 
-async function handleTransportFallback() {
-  const endpoint = await prompt('\nOptional Wireless ADB <ip>:<port> (leave blank to auto-detect USB/Fastboot): ');
+async function handleTransportFallback(ask) {
+  const endpoint = await ask('\nOptional Wireless ADB <ip>:<port> (leave blank to auto-detect USB/Fastboot): ');
   try {
     const status = resolveDeviceTransport({
       wirelessEndpoint: endpoint.trim() || undefined
@@ -131,9 +134,9 @@ async function handleTransportFallback() {
   }
 }
 
-async function handleUnifiedReport() {
-  const serial = await prompt('\nEnter target device serial (or leave blank to auto-detect): ');
-  const endpoint = await prompt('Optional Wireless ADB <ip>:<port> (leave blank to skip): ');
+async function handleUnifiedReport(ask) {
+  const serial = await ask('\nEnter target device serial (or leave blank to auto-detect): ');
+  const endpoint = await ask('Optional Wireless ADB <ip>:<port> (leave blank to skip): ');
   try {
     const report = collectUnifiedDiagnostics({
       serial: serial.trim() || undefined,
@@ -148,7 +151,51 @@ async function handleUnifiedReport() {
   }
 }
 
+function runNonInteractive(opts) {
+  if (opts.mode === 'help') {
+    console.log(getCliHelpText());
+    return;
+  }
+
+  if (opts.mode === 'check') {
+    const status = resolveDeviceTransport({ wirelessEndpoint: opts.wireless });
+    if (opts.json) return console.log(JSON.stringify(status, null, 2));
+    console.log(`[Transport] ${status.transport} (${status.ready ? 'READY' : 'UNAVAILABLE'})`);
+    for (const step of status.nextSteps) console.log(`  - ${step}`);
+    return;
+  }
+
+  if (opts.mode === 'report') {
+    const report = collectUnifiedDiagnostics({ serial: opts.serial, wirelessEndpoint: opts.wireless });
+    const files = exportDiagnosticReport(report, opts.outDir);
+    if (opts.json) return console.log(JSON.stringify({ ...files, report }, null, 2));
+    console.log(`[Report Exported] ${files.jsonPath} | ${files.mdPath}`);
+    return;
+  }
+
+  if (opts.mode === 'mdm') {
+    const report = inspectMdmStatus(opts.serial);
+    if (opts.json) return console.log(JSON.stringify(report, null, 2));
+    console.log(`[MDM] ${report.serial}: ${report.isManaged ? 'ENROLLED' : 'UNMANAGED'} (Device Owner: ${report.deviceOwner || 'None'})`);
+    return;
+  }
+
+  if (opts.mode === 'slots') {
+    const report = inspectSlotHealth(opts.serial);
+    if (opts.json) return console.log(JSON.stringify(report, null, 2));
+    console.log(`[Slots] ${report.serial}: ${report.partitionScheme} | Active ${report.activeSlot} | ${report.status}`);
+    return;
+  }
+
+  if (opts.mode === 'stage') {
+    const staged = stageBootImage(opts.image, './workspace');
+    if (opts.json) return console.log(JSON.stringify(staged, null, 2));
+    console.log(`[Staged] ${staged.stagedPath} (${staged.size} bytes, Header v${staged.header.headerVersion})`);
+  }
+}
+
 async function mainMenu() {
+  const prompt = createPrompt();
   console.log('=== Android Dev Bridge CLI ===');
   while (true) {
     console.log('\nSelect an action:');
@@ -162,7 +209,7 @@ async function mainMenu() {
     console.log('8. Export Unified JSON & Markdown Diagnostic Report');
     console.log('9. Exit');
 
-    const choice = await prompt('\n> ');
+    const choice = await prompt.ask('\n> ');
     const trimmed = choice.trim();
 
     if (trimmed === '1') {
@@ -170,20 +217,20 @@ async function mainMenu() {
     } else if (trimmed === '2') {
       await handleFastbootScan();
     } else if (trimmed === '3') {
-      await handleStageBootImage();
+      await handleStageBootImage(prompt.ask);
     } else if (trimmed === '4') {
-      await handleSafeUnlock();
+      await handleSafeUnlock(prompt.ask);
     } else if (trimmed === '5') {
-      await handleMdmDiagnostics();
+      await handleMdmDiagnostics(prompt.ask);
     } else if (trimmed === '6') {
-      await handleSlotHealth();
+      await handleSlotHealth(prompt.ask);
     } else if (trimmed === '7') {
-      await handleTransportFallback();
+      await handleTransportFallback(prompt.ask);
     } else if (trimmed === '8') {
-      await handleUnifiedReport();
+      await handleUnifiedReport(prompt.ask);
     } else if (trimmed === '9') {
       console.log('Exiting Android Dev Bridge.');
-      rl.close();
+      prompt.close();
       break;
     } else {
       console.log('Invalid selection. Choose 1-9.');
@@ -191,4 +238,14 @@ async function mainMenu() {
   }
 }
 
-mainMenu();
+try {
+  const cliOptions = parseCliArgs();
+  if (cliOptions.mode === 'interactive') {
+    mainMenu();
+  } else {
+    runNonInteractive(cliOptions);
+  }
+} catch (err) {
+  console.error(`[CLI Error] ${err.message}`);
+  process.exit(1);
+}

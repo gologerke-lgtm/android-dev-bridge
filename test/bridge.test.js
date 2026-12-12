@@ -239,3 +239,24 @@ test('exports offline fallback diagnostic report cleanly when no device is attac
   assert.strictEqual(report.mdm.ok, false);
   assert.strictEqual(report.slotHealth.ok, false);
 });
+
+const {
+  parseCliArgs,
+  getCliHelpText
+} = require('../src/cli-args');
+
+test('parses non-interactive CLI flags for report and wireless target', () => {
+  const opts = parseCliArgs(['--report', '--serial', 'DEV99', '--wireless', '192.168.1.10:5555', '--out', './custom_out', '--json']);
+
+  assert.strictEqual(opts.mode, 'report');
+  assert.strictEqual(opts.serial, 'DEV99');
+  assert.strictEqual(opts.wireless, '192.168.1.10:5555');
+  assert.strictEqual(opts.outDir, './custom_out');
+  assert.strictEqual(opts.json, true);
+  assert.ok(getCliHelpText().includes('--report'));
+});
+
+test('rejects unknown CLI flags and missing --stage paths', () => {
+  assert.throws(() => parseCliArgs(['--unknown-flag']), /Unknown CLI flag/);
+  assert.throws(() => parseCliArgs(['--stage']), /Missing boot image path/);
+});
